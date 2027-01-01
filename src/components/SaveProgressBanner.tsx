@@ -41,6 +41,15 @@ const handleSave = async () => {
         .maybeSingle();
       console.log("STEP 2 - anonProfile:", JSON.stringify(anonProfile));
 
+      // Get one-time proof that we own this guest session, before the session switches.
+      // If this fails we stop here, so the guest keeps their data and can try again.
+      let claimToken: string | null = null;
+      if (anonUser?.is_anonymous) {
+        const { data, error: claimError } = await supabase.rpc("create_guest_claim");
+        if (claimError) throw new Error("Couldn't save your progress. Please try again.");
+        claimToken = data;
+      }
+
       // Step 3 — create permanent account
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({ email, password });
       if (signUpError) throw signUpError;
@@ -53,13 +62,12 @@ const handleSave = async () => {
       const finalUserId = newUserId ?? signInData.user?.id;
       console.log("STEP 4 - signed in as:", finalUserId);
 
-      // Step 5 — migrate sessions and interviews via RPC (SECURITY DEFINER bypasses RLS)
+      // Step 5 — move the guest's sessions and custom questions using that proof
       if (anonId && finalUserId && anonId !== finalUserId) {
-        const { error: migrateError } = await supabase.rpc("migrate_anonymous_sessions", {
-          p_anon_id: anonId,
-          p_new_id: finalUserId,
-        });
-        console.log("STEP 5 - rpc:", migrateError?.message ?? "success");
+        if (claimToken) {
+          const { error: migrateError } = await supabase.rpc("claim_guest_data", { p_token: claimToken });
+          if (migrateError) console.error("STEP 5 - claim failed:", migrateError.message);
+        }
 
         // Step 6 — migrate interviews table rows from anon user to new user
         // First try DB migration (works if anon rows exist)

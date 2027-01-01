@@ -82,28 +82,9 @@ try {
       global: { headers: { Authorization: authHeader } },
     });
 
-    // ---- Read body once, use for both migration check and normal flow ----
+    // ---- Read body once ----
     const body = await req.json().catch(() => ({}));
     console.log("generate-feedback request body:", JSON.stringify(body));
-
-    // ---- Migration mode (bypasses RLS using service role) ----
-    if (body?.mode === "migrate") {
-      const { anon_id, new_id } = body;
-      if (!anon_id || !new_id) {
-        return new Response(JSON.stringify({ error: "Missing anon_id or new_id" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      const adminClient = createClient(supabaseUrl, serviceRoleKey);
-      await adminClient.from("sessions").update({ user_id: new_id }).eq("user_id", anon_id);
-      await adminClient.from("custom_questions").update({ user_id: new_id }).eq("user_id", anon_id);
-      return new Response(JSON.stringify({ success: true }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     // Get user from the JWT — works for both anonymous and permanent users
     const { data: { user }, error: userErr } = await supabase.auth.getUser();

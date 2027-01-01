@@ -210,9 +210,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      migrate_anonymous_sessions: {
-        Args: { p_anon_id: string; p_new_id: string }
+      claim_guest_data: {
+        Args: { p_token: string }
         Returns: undefined
+      }
+      create_guest_claim: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
     }
     Enums: {
